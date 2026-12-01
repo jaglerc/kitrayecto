@@ -24,6 +24,12 @@ const emptyDashboard: SupervisorDashboard = {
 
 const quickActions = [
     {
+        icon: usersIcon,
+        title: "Seguimiento de conductores",
+        description: "Consultar jornadas y asignar vehículos",
+        path: "/supervisor/drivers",
+    },
+    {
         icon: userAddIcon,
         title: "Crear usuario",
         description: "Agregar un nuevo usuario al sistema",

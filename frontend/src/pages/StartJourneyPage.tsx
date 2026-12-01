@@ -1,13 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 
 import Footer from "../components/ui/Footer";
 import InspectionChecklistStep from "../components/ui/InspectionChecklistStep";
 import JourneyHeader from "../components/ui/JourneyHeader";
-import PlateSelectionStep from "../components/ui/PlateSelectionStep";
-import Stepper from "../components/ui/Stepper";
-import VehicleTypeStep from "../components/ui/VehicleTypeStep";
-import type { VehicleType } from "../components/ui/VehicleTypeStep";
 import { inspectionService } from "../services/inspection.service";
 import type {
     InspectionAnswer,
@@ -18,22 +14,9 @@ import type { Vehicle } from "../services/vehicle.service";
 import { offlineSyncService } from "../services/offline-sync.service";
 import { storageService } from "../services/storage.service";
 
-type JourneyStep = 1 | 2 | 3;
-
 export default function StartJourneyPage() {
     const navigate = useNavigate();
-
-    const [currentStep, setCurrentStep] =
-        useState<JourneyStep>(1);
-
-    const [selectedType, setSelectedType] =
-        useState<VehicleType | null>(null);
-
-    const [vehicles, setVehicles] =
-        useState<Vehicle[]>([]);
-
-    const [selectedVehicleId, setSelectedVehicleId] =
-        useState<number | null>(null);
+    const [selectedVehicle, setSelectedVehicle] = useState<Vehicle | null>(null);
 
     const [templates, setTemplates] =
         useState<InspectionTemplate[]>([]);
@@ -43,14 +26,8 @@ export default function StartJourneyPage() {
 
     const [mileage, setMileage] = useState("");
 
-    const [isLoadingVehicles, setIsLoadingVehicles] =
-        useState(false);
-
-    const [vehiclesError, setVehiclesError] =
-        useState<string | null>(null);
-
     const [isLoadingTemplates, setIsLoadingTemplates] =
-        useState(false);
+        useState(true);
 
     const [templatesError, setTemplatesError] =
         useState<string | null>(null);
@@ -59,113 +36,27 @@ export default function StartJourneyPage() {
     const [saveError, setSaveError] = useState<string | null>(null);
     const [savedInspectionId, setSavedInspectionId] = useState<number | null>(null);
 
-    const selectedVehicle = vehicles.find(
-        (vehicle) => vehicle.id === selectedVehicleId
-    );
-
-    const handleBack = () => {
-        if (currentStep === 3) {
-            setCurrentStep(2);
-            setTemplatesError(null);
-            return;
+    useEffect(() => {
+        let active = true;
+        async function loadAssignment() {
+            try {
+                const vehicle = await vehicleService.findAssigned();
+                if (!active) return;
+                setSelectedVehicle(vehicle);
+                if (vehicle) {
+                    const checklist = await inspectionService.findTemplatesByVehicleType(vehicle.type);
+                    if (active) setTemplates(checklist);
+                }
+            } catch (error) {
+                if (active) setTemplatesError(error instanceof Error ? error.message : "No fue posible cargar la jornada");
+            } finally {
+                if (active) setIsLoadingTemplates(false);
+            }
         }
 
-        if (currentStep === 2) {
-            setCurrentStep(1);
-            setVehiclesError(null);
-            return;
-        }
-
-        navigate("/home");
-    };
-
-    const handleSelectType = (type: VehicleType) => {
-        if (type !== selectedType) {
-            setVehicles([]);
-            setSelectedVehicleId(null);
-            setTemplates([]);
-            setAnswers({});
-            setMileage("");
-        }
-
-        setSelectedType(type);
-        setVehiclesError(null);
-        setTemplatesError(null);
-        setSaveError(null);
-        setSavedInspectionId(null);
-    };
-
-    const handleSelectVehicle = (vehicleId: number) => {
-        if (vehicleId !== selectedVehicleId) {
-            setTemplates([]);
-            setAnswers({});
-            setMileage("");
-        }
-
-        setSelectedVehicleId(vehicleId);
-        setTemplatesError(null);
-        setSaveError(null);
-        setSavedInspectionId(null);
-    };
-
-    const loadVehicles = async (type: VehicleType) => {
-        setCurrentStep(2);
-        setIsLoadingVehicles(true);
-        setVehiclesError(null);
-
-        try {
-            const response = await vehicleService.findByType(type);
-            setVehicles(response);
-        } catch (requestError: unknown) {
-            setVehicles([]);
-
-            setVehiclesError(
-                requestError instanceof Error
-                    ? requestError.message
-                    : "No fue posible consultar los vehículos"
-            );
-        } finally {
-            setIsLoadingVehicles(false);
-        }
-    };
-
-    const loadTemplates = async (type: VehicleType) => {
-        setCurrentStep(3);
-        setIsLoadingTemplates(true);
-        setTemplatesError(null);
-
-        try {
-            const response =
-                await inspectionService.findTemplatesByVehicleType(type);
-
-            setTemplates(response);
-        } catch (requestError: unknown) {
-            setTemplates([]);
-
-            setTemplatesError(
-                requestError instanceof Error
-                    ? requestError.message
-                    : "No fue posible consultar el checklist"
-            );
-        } finally {
-            setIsLoadingTemplates(false);
-        }
-    };
-
-    const handleContinue = () => {
-        if (currentStep === 1 && selectedType) {
-            void loadVehicles(selectedType);
-            return;
-        }
-
-        if (
-            currentStep === 2 &&
-            selectedType &&
-            selectedVehicleId
-        ) {
-            void loadTemplates(selectedType);
-        }
-    };
+        void loadAssignment();
+        return () => { active = false; };
+    }, []);
 
     const handleAnswerChange = (
         templateId: number,
@@ -193,13 +84,13 @@ export default function StartJourneyPage() {
         });
 
     const saveChecklist = async () => {
-        if (!selectedVehicleId || !isChecklistComplete || isSaving) return;
+        if (!selectedVehicle || !isChecklistComplete || isSaving) return;
 
         setIsSaving(true);
         setSaveError(null);
         try {
             const payload = {
-                vehicleId: selectedVehicleId,
+                vehicleId: selectedVehicle.id,
                 vehicle: selectedVehicle,
                 operation: "Check_in" as const,
                 mileage: Number(mileage),
@@ -251,44 +142,23 @@ export default function StartJourneyPage() {
         }
     };
 
-    const canContinue =
-        currentStep === 1
-            ? selectedType !== null
-            : currentStep === 2
-                ? selectedVehicleId !== null
-                : false;
-
-    const isLoading = isLoadingVehicles || isLoadingTemplates || isSaving;
-
     return (
         <div className="relative mx-auto min-h-dvh w-full max-w-md bg-white">
             <JourneyHeader
                 title="Iniciar mi jornada"
-                onBack={handleBack}
+                onBack={() => navigate("/home")}
             />
 
             <main className="px-4 pb-28">
-                <Stepper currentStep={currentStep} />
-
-                {currentStep === 1 && (
-                    <VehicleTypeStep
-                        selectedType={selectedType}
-                        onSelect={handleSelectType}
-                    />
+                {isLoadingTemplates && <p role="status" className="my-4 text-sm text-gray-600">Cargando jornada…</p>}
+                {templatesError && <p role="alert" className="my-4 text-sm text-red-600">{templatesError}</p>}
+                {!isLoadingTemplates && !templatesError && !selectedVehicle && (
+                    <p className="my-4 rounded-lg bg-amber-50 p-4 text-sm text-gray-800">
+                        No tienes un vehículo habilitado para iniciar la jornada. Consulta con supervisión.
+                    </p>
                 )}
 
-                {currentStep === 2 && selectedType && (
-                    <PlateSelectionStep
-                        selectedType={selectedType}
-                        vehicles={vehicles}
-                        selectedVehicleId={selectedVehicleId}
-                        isLoading={isLoadingVehicles}
-                        error={vehiclesError}
-                        onSelect={handleSelectVehicle}
-                    />
-                )}
-
-                {currentStep === 3 && selectedVehicle && (
+                {selectedVehicle && !isLoadingTemplates && !templatesError && (
                     <InspectionChecklistStep
                         mode="check-in"
                         vehicle={selectedVehicle}
@@ -302,19 +172,7 @@ export default function StartJourneyPage() {
                     />
                 )}
 
-                {canContinue && (
-                    <button
-                        type="button"
-                        onClick={handleContinue}
-                        disabled={isLoading}
-                        className="mt-3 flex w-full items-center justify-center gap-3 rounded-lg bg-amber-400 px-4 py-3 text-sm font-semibold text-gray-900 transition-colors hover:bg-amber-500 disabled:cursor-not-allowed disabled:opacity-60"
-                    >
-                        Continuar
-                        <span aria-hidden="true">→</span>
-                    </button>
-                )}
-
-                {currentStep === 3 && !isLoadingTemplates && !templatesError && (
+                {selectedVehicle && !isLoadingTemplates && !templatesError && (
                     <div className="mt-3 space-y-2">
                         {saveError && (
                             <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-600">
