@@ -26,8 +26,14 @@ const quickActions = [
     {
         icon: usersIcon,
         title: "Seguimiento de conductores",
-        description: "Consultar jornadas y asignar vehículos",
+        description: "Consultar jornadas y tareas pendientes",
         path: "/supervisor/drivers",
+    },
+    {
+        icon: vehicleIcon,
+        title: "Asignación de vehículos",
+        description: "Asignar vehículos a los conductores",
+        path: "/supervisor/assignments",
     },
     {
         icon: userAddIcon,
