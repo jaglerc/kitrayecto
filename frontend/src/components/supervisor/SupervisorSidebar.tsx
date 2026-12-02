@@ -10,6 +10,7 @@ import costIcon from "../../icons/cost.png";
 type SupervisorOption =
     | "inicio"
     | "seguimiento"
+    | "asignaciones"
     | "usuarios"
     | "vehiculos"
     | "novedades"
@@ -28,6 +29,7 @@ const navigationItems: Array<{
 }> = [
     { id: "inicio", icon: homeIcon, label: "Inicio", path: "/supervisor" },
     { id: "seguimiento", icon: usersIcon, label: "Seguimiento", path: "/supervisor/drivers" },
+    { id: "asignaciones", icon: vehicleIcon, label: "Asignación de vehículos", path: "/supervisor/assignments" },
     { id: "usuarios", icon: usersIcon, label: "Usuarios", path: "/supervisor/users" },
     { id: "vehiculos", icon: vehicleIcon, label: "Vehículos", path: "/supervisor/vehicles" },
     { id: "novedades", icon: bellIcon, label: "Novedades", path: "/supervisor/incidents" },

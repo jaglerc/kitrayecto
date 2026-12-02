@@ -25,8 +25,7 @@ router.get("/assigned-vehicle", AuthMiddleware, RoleMiddleware("Conductor"), asy
 router.use(AuthMiddleware, RoleMiddleware("Supervisor", "Administrador"));
 
 router.get("/", async (_req, res) => {
-    const [drivers, vehicles] = await Promise.all([
-        pool.query(`
+    const drivers = await pool.query(`
             WITH events AS (
                 SELECT i.conductor_id, i.id, i.created_at AS occurred_at, i.tipo_operacion::text AS kind,
                        i.estado::text AS status, v.placa AS plate
@@ -40,21 +39,39 @@ router.get("/", async (_req, res) => {
                 SELECT t.conductor_id, t.id, t.fecha_fin, 'Trip_end', t.estado::text, v.placa
                 FROM trayectos t JOIN vehiculo v ON v.id = t.vehiculo_id
                 WHERE t.fecha_fin::date = ${today}
+                UNION ALL
+                SELECT t.conductor_id, a.id, a.created_at, 'Accident_report',
+                       CASE WHEN a.formulario_completado THEN 'Formulario completado' ELSE 'Formulario pendiente' END, v.placa
+                FROM accidentes_trayectos a
+                JOIN trayectos t ON t.id = a.trayecto_id
+                JOIN vehiculo v ON v.id = t.vehiculo_id
+                WHERE a.formulario_completado = FALSE OR a.created_at::date = ${today}
             ), timelines AS (
                 SELECT conductor_id, json_agg(json_build_object(
                     'id', id, 'at', occurred_at, 'kind', kind, 'status', status, 'plate', plate
                 ) ORDER BY occurred_at, kind, id) AS events
                 FROM events GROUP BY conductor_id
             )
-            SELECT u.id, (u.estado AND u.role::text = 'Conductor') AS active, CONCAT_WS(' ', u.nombre, u.segundo_nombre, u.apellido) AS name,
-                   a.vehiculo_id AS "assignedVehicleId", v.placa AS "assignedPlate",
+            SELECT u.id, CONCAT_WS(' ', u.nombre, u.segundo_nombre, u.apellido) AS name,
                    COALESCE(t.events, '[]'::json) AS events
+            FROM usuario u
+            LEFT JOIN timelines t ON t.conductor_id = u.id
+            WHERE (u.role::text = 'Conductor' AND u.estado = TRUE) OR t.events IS NOT NULL
+            ORDER BY name, u.id
+    `);
+    res.json({ drivers: drivers.rows });
+});
+
+router.get("/assignments", async (_req, res) => {
+    const [drivers, vehicles] = await Promise.all([
+        pool.query(`
+            SELECT u.id, (u.estado AND u.role::text = 'Conductor') AS active,
+                   CONCAT_WS(' ', u.nombre, u.segundo_nombre, u.apellido) AS name,
+                   a.vehiculo_id AS "assignedVehicleId", v.placa AS "assignedPlate"
             FROM usuario u
             LEFT JOIN asignaciones_vehiculares a ON a.conductor_id = u.id
             LEFT JOIN vehiculo v ON v.id = a.vehiculo_id
-            LEFT JOIN timelines t ON t.conductor_id = u.id
-            WHERE (u.role::text = 'Conductor' AND (u.estado = TRUE OR t.events IS NOT NULL))
-               OR a.conductor_id IS NOT NULL
+            WHERE (u.role::text = 'Conductor' AND u.estado = TRUE) OR a.conductor_id IS NOT NULL
             ORDER BY name, u.id
         `),
         pool.query(`SELECT ${vehicleColumns}, a.conductor_id AS "assignedDriverId"

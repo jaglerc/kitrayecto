@@ -3,7 +3,7 @@ import type { Vehicle } from "./vehicle.service";
 export interface DriverEvent {
     id: number;
     at: string;
-    kind: "Check_in" | "Check_out" | "Trip_start" | "Trip_end";
+    kind: "Check_in" | "Check_out" | "Trip_start" | "Trip_end" | "Accident_report";
     status: string;
     plate: string;
 }
@@ -11,14 +11,19 @@ export interface DriverEvent {
 export interface DriverProgress {
     id: number;
     name: string;
-    active: boolean;
-    assignedVehicleId: number | null;
-    assignedPlate: string | null;
     events: DriverEvent[];
 }
 
-interface ProgressOverview {
-    drivers: DriverProgress[];
+export interface DriverAssignment {
+    id: number;
+    name: string;
+    active: boolean;
+    assignedVehicleId: number | null;
+    assignedPlate: string | null;
+}
+
+export interface AssignmentOverview {
+    drivers: DriverAssignment[];
     vehicles: Array<Vehicle & { assignedDriverId: number | null }>;
 }
 
@@ -37,8 +42,11 @@ async function request(path = "", init?: RequestInit) {
 }
 
 export const driverProgressService = {
-    async find(): Promise<ProgressOverview> {
+    async find(): Promise<{ drivers: DriverProgress[] }> {
         return (await request()).json();
+    },
+    async findAssignments(): Promise<AssignmentOverview> {
+        return (await request("/assignments")).json();
     },
     async assign(driverId: number, vehicleId: number | null): Promise<void> {
         await request(`/${driverId}/assignment`, {
