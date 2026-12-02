@@ -120,6 +120,12 @@ export class InspectionsService {
         try {
             return await InspectionsRepository.create(conductorId, input.vehicleId, input.operation, overallStatus, input.mileage, input.answers, templatesById);
         } catch (error) {
+            if (error instanceof Error && error.message === "CHECK_IN_VEHICLE_NOT_ASSIGNED") {
+                throw new InspectionConflictError("El vehículo ya no está habilitado para tu jornada. Consulta con supervisión.");
+            }
+            if (error instanceof Error && error.message === "DUPLICATE_CHECK_IN") {
+                throw new InspectionConflictError("Ya registraste el checklist de entrada de hoy");
+            }
             if (error instanceof Error && error.message === "MILEAGE_LOWER_THAN_CURRENT") {
                 throw new InspectionValidationError(
                     "El kilometraje no puede ser menor al registrado actualmente para el vehículo"

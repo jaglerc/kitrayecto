@@ -16,6 +16,7 @@ import supervisorVehiclesRouter from "./modules/supervisor-vehicles/supervisor-v
 import supervisorIncidentsRouter from "./modules/supervisor-incidents/supervisor-incidents.router.js";
 import maintenanceRouter from "./modules/maintenance/maintenance.router.js";
 import supervisorCostsRouter from "./modules/supervisor-costs/supervisor-costs.router.js";
+import driverProgressRouter from "./modules/driver-progress/driver-progress.router.js";
 const app = express();
 
 app.use(cors({
@@ -43,4 +44,5 @@ app.use("/supervisor/vehicles", supervisorVehiclesRouter);
 app.use("/supervisor/incidents", supervisorIncidentsRouter);
 app.use("/maintenance", maintenanceRouter);
 app.use("/supervisor/costs", supervisorCostsRouter);
+app.use("/driver-progress", driverProgressRouter);
 export default app;

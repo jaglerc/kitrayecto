@@ -24,6 +24,7 @@ import SupervisorDashboardPage from "./pages/SupervisorDashboardPage";
 import SupervisorCreateUserPage from "./pages/SupervisorCreateUserPage";
 import SupervisorUsersPage from "./pages/SupervisorUsersPage";
 import SupervisorUserDetailPage from "./pages/SupervisorUserDetailPage";
+import SupervisorDriverProgressPage from "./pages/SupervisorDriverProgressPage";
 import SupervisorVehiclesPage from "./pages/SupervisorVehiclesPage";
 import SupervisorVehicleFormPage from "./pages/SupervisorVehicleFormPage";
 import MaintenanceOptionsPage from "./pages/MaintenanceOptionsPage";
@@ -39,6 +40,7 @@ function App() {
                 <Route path="/home" element={<RoleRoute allowedRoles={["Conductor"]}><Home /></RoleRoute>} />
                 <Route path="/maintenance" element={<RoleRoute allowedRoles={["Conductor"]}><MaintenanceOptionsPage /></RoleRoute>} />
                 <Route path="/supervisor" element={<RoleRoute allowedRoles={["Supervisor", "Administrador"]}><SupervisorDashboardPage /></RoleRoute>} />
+                <Route path="/supervisor/drivers" element={<RoleRoute allowedRoles={["Supervisor", "Administrador"]}><SupervisorDriverProgressPage /></RoleRoute>} />
                 <Route path="/supervisor/users/new" element={<RoleRoute allowedRoles={["Supervisor", "Administrador"]}><SupervisorCreateUserPage /></RoleRoute>} />
                 <Route path="/supervisor/users" element={<RoleRoute allowedRoles={["Supervisor", "Administrador"]}><SupervisorUsersPage /></RoleRoute>} />
                 <Route path="/supervisor/users/:userId" element={<RoleRoute allowedRoles={["Supervisor", "Administrador"]}><SupervisorUserDetailPage /></RoleRoute>} />

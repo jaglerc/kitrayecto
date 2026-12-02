@@ -175,6 +175,29 @@ export class InspectionsRepository {
         const client = await pool.connect();
         try {
             await client.query("BEGIN");
+            if (operation === "Check_in") {
+                await client.query("LOCK TABLE asignaciones_vehiculares IN SHARE MODE");
+                await client.query("SELECT pg_advisory_xact_lock($1)", [conductorId]);
+                const assignment = await client.query(
+                    `SELECT a.vehiculo_id
+                     FROM asignaciones_vehiculares a JOIN vehiculo v ON v.id = a.vehiculo_id
+                     WHERE a.conductor_id = $1 AND a.vehiculo_id = $2 AND v.estado = TRUE
+                       AND EXISTS (
+                           SELECT 1 FROM seguros_vehiculos s
+                           JOIN documentos_seguros ds ON ds.seguro_id = s.id
+                           WHERE s.carro_id = v.id AND s.fecha_expiracion_poliza >= CURRENT_DATE
+                       )`, [conductorId, vehicleId]
+                );
+                if (!assignment.rowCount) throw new Error("CHECK_IN_VEHICLE_NOT_ASSIGNED");
+
+                const prior = await client.query(
+                    `SELECT 1 FROM inspecciones_vehiculares
+                     WHERE conductor_id = $1 AND tipo_operacion::text = 'Check_in'
+                       AND created_at::date = (CURRENT_TIMESTAMP AT TIME ZONE 'America/Bogota')::date
+                     LIMIT 1`, [conductorId]
+                );
+                if (prior.rowCount) throw new Error("DUPLICATE_CHECK_IN");
+            }
             const result = await client.query<InspectionRecord>(
                 `INSERT INTO inspecciones_vehiculares
                     (vehiculo_id, conductor_id, tipo_operacion, estado, kilometraje)
