@@ -10,6 +10,13 @@ const eligibleVehicle = `v.estado = TRUE AND EXISTS (
     JOIN documentos_seguros ds ON ds.seguro_id = s.id
     WHERE s.carro_id = v.id AND s.fecha_expiracion_poliza >= CURRENT_DATE
 )`;
+const shiftOpen = `i.cerrado_por IS NULL AND NOT EXISTS (
+    SELECT 1 FROM inspecciones_vehiculares o
+    WHERE o.conductor_id = i.conductor_id AND o.vehiculo_id = i.vehiculo_id
+      AND o.tipo_operacion::text = 'Check_out' AND o.created_at > i.created_at
+)`;
+const noTrip = `NOT EXISTS (SELECT 1 FROM trayectos t
+    WHERE t.conductor_id = i.conductor_id AND t.estado::text = 'En curso')`;
 const vehicleColumns = 'v.id, v.placa AS plate, LOWER(v.tipo_vehiculo::text) AS type';
 
 router.get("/assigned-vehicle", AuthMiddleware, RoleMiddleware("Conductor"), async (_req, res) => {
@@ -28,27 +35,40 @@ router.get("/", async (_req, res) => {
     const drivers = await pool.query(`
             WITH events AS (
                 SELECT i.conductor_id, i.id, i.created_at AS occurred_at, i.tipo_operacion::text AS kind,
-                       i.estado::text AS status, v.placa AS plate
+                       i.estado::text AS status, v.placa AS plate,
+                       (i.tipo_operacion::text = 'Check_in' AND ${shiftOpen} AND ${noTrip}) AS closable,
+                       NULL::text AS reason, NULL::integer AS closed_by
                 FROM inspecciones_vehiculares i JOIN vehiculo v ON v.id = i.vehiculo_id
                 WHERE i.created_at::date = ${today}
                 UNION ALL
-                SELECT t.conductor_id, t.id, t.fecha_inicio, 'Trip_start', t.estado::text, v.placa
+                SELECT i.conductor_id, i.id, i.cerrado_en, 'Shift_closed', 'Cerrada por supervisión', v.placa,
+                       FALSE, i.motivo_cierre, i.cerrado_por
+                FROM inspecciones_vehiculares i JOIN vehiculo v ON v.id = i.vehiculo_id
+                WHERE i.cerrado_en::date = ${today}
+                UNION ALL
+                SELECT t.conductor_id, t.id, t.fecha_inicio, 'Trip_start', t.estado::text, v.placa,
+                       t.estado::text = 'En curso', NULL, NULL
                 FROM trayectos t JOIN vehiculo v ON v.id = t.vehiculo_id
                 WHERE t.fecha_inicio::date = ${today} OR t.estado::text = 'En curso' OR t.fecha_fin::date = ${today}
                 UNION ALL
-                SELECT t.conductor_id, t.id, t.fecha_fin, 'Trip_end', t.estado::text, v.placa
+                SELECT t.conductor_id, t.id, t.fecha_fin, 'Trip_end', CASE WHEN t.cerrado_por IS NULL THEN t.estado::text ELSE 'Cerrado por supervisión' END,
+                       v.placa, FALSE, t.motivo_cierre, t.cerrado_por
                 FROM trayectos t JOIN vehiculo v ON v.id = t.vehiculo_id
                 WHERE t.fecha_fin::date = ${today}
                 UNION ALL
-                SELECT t.conductor_id, a.id, a.created_at, 'Accident_report',
-                       CASE WHEN a.formulario_completado THEN 'Formulario completado' ELSE 'Formulario pendiente' END, v.placa
+                SELECT t.conductor_id, a.id, COALESCE(a.cerrado_en, a.created_at), 'Accident_report',
+                       CASE WHEN a.cerrado_por IS NOT NULL THEN 'Formulario cerrado por supervisión'
+                            WHEN a.formulario_completado THEN 'Formulario completado' ELSE 'Formulario pendiente' END,
+                       v.placa, NOT a.formulario_completado AND a.cerrado_por IS NULL, a.motivo_cierre, a.cerrado_por
                 FROM accidentes_trayectos a
                 JOIN trayectos t ON t.id = a.trayecto_id
                 JOIN vehiculo v ON v.id = t.vehiculo_id
-                WHERE a.formulario_completado = FALSE OR a.created_at::date = ${today}
+                WHERE (NOT a.formulario_completado AND a.cerrado_por IS NULL)
+                   OR a.created_at::date = ${today} OR a.cerrado_en::date = ${today}
             ), timelines AS (
                 SELECT conductor_id, json_agg(json_build_object(
-                    'id', id, 'at', occurred_at, 'kind', kind, 'status', status, 'plate', plate
+                    'id', id, 'at', occurred_at, 'kind', kind, 'status', status, 'plate', plate, 'closable', closable, 'reason', reason, 'closedBy',
+                    (SELECT CONCAT_WS(' ', actor.nombre, actor.apellido) FROM usuario actor WHERE actor.id = events.closed_by)
                 ) ORDER BY occurred_at, kind, id) AS events
                 FROM events GROUP BY conductor_id
             )
@@ -60,6 +80,51 @@ router.get("/", async (_req, res) => {
             ORDER BY name, u.id
     `);
     res.json({ drivers: drivers.rows });
+});
+
+const closeQueries = {
+    Trip_start: `UPDATE trayectos SET estado = 'Finalizado', fecha_fin = CURRENT_TIMESTAMP,
+                     cerrado_por = $3, motivo_cierre = $4
+                 WHERE id = $1 AND conductor_id = $2 AND estado::text = 'En curso'`,
+    Accident_report: `UPDATE accidentes_trayectos a
+                      SET cerrado_por = $3, cerrado_en = CURRENT_TIMESTAMP, motivo_cierre = $4
+                      FROM trayectos t
+                      WHERE a.id = $1 AND t.conductor_id = $2 AND a.trayecto_id = t.id
+                        AND NOT a.formulario_completado AND a.cerrado_por IS NULL`,
+    Check_in: `UPDATE inspecciones_vehiculares i
+               SET cerrado_por = $3, cerrado_en = CURRENT_TIMESTAMP, motivo_cierre = $4
+               WHERE i.id = $1 AND i.conductor_id = $2 AND i.tipo_operacion::text = 'Check_in'
+                 AND i.created_at::date = ${today} AND ${shiftOpen} AND ${noTrip}`,
+};
+
+router.post("/:driverId/actions/:actionId/close", async (req, res) => {
+    const driverId = Number(req.params.driverId);
+    const actionId = Number(req.params.actionId);
+    const { kind, reason }: { kind?: unknown; reason?: unknown } = req.body ?? {};
+    if (!Number.isSafeInteger(driverId) || driverId <= 0 || !Number.isSafeInteger(actionId) || actionId <= 0 ||
+        (kind !== "Trip_start" && kind !== "Accident_report" && kind !== "Check_in") ||
+        typeof reason !== "string" || !reason.trim() || reason.trim().length > 300) {
+        res.status(400).json({ message: "Selecciona una acción válida e indica un motivo de hasta 300 caracteres" });
+        return;
+    }
+
+    const client = await pool.connect();
+    try {
+        await client.query("BEGIN");
+        await client.query("SELECT pg_advisory_xact_lock($1)", [driverId]);
+        const result = await client.query(closeQueries[kind], [actionId, driverId, res.locals.user.id, reason.trim()]);
+        await client.query("COMMIT");
+        if (!result.rowCount) {
+            res.status(409).json({ message: "La acción ya no está abierta o tiene un viaje en curso" });
+            return;
+        }
+        res.sendStatus(204);
+    } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+    } finally {
+        client.release();
+    }
 });
 
 router.get("/assignments", async (_req, res) => {
@@ -118,7 +183,7 @@ router.put("/:driverId/assignment", async (req, res) => {
             UNION ALL
             SELECT 1 FROM inspecciones_vehiculares i
             WHERE (i.conductor_id = $1 OR i.vehiculo_id = $2)
-              AND i.tipo_operacion::text = 'Check_in' AND i.created_at::date = ${today}
+              AND i.tipo_operacion::text = 'Check_in' AND i.cerrado_por IS NULL AND i.created_at::date = ${today}
               AND NOT EXISTS (
                   SELECT 1 FROM inspecciones_vehiculares o
                   WHERE o.conductor_id = i.conductor_id AND o.vehiculo_id = i.vehiculo_id

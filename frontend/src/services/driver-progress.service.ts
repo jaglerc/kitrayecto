@@ -3,8 +3,11 @@ import type { Vehicle } from "./vehicle.service";
 export interface DriverEvent {
     id: number;
     at: string;
-    kind: "Check_in" | "Check_out" | "Trip_start" | "Trip_end" | "Accident_report";
+    kind: "Check_in" | "Check_out" | "Trip_start" | "Trip_end" | "Shift_closed" | "Accident_report";
     status: string;
+    closable: boolean;
+    reason: string | null;
+    closedBy: string | null;
     plate: string;
 }
 
@@ -44,6 +47,13 @@ async function request(path = "", init?: RequestInit) {
 export const driverProgressService = {
     async find(): Promise<{ drivers: DriverProgress[] }> {
         return (await request()).json();
+    },
+    async close(driverId: number, event: DriverEvent, reason: string): Promise<void> {
+        await request(`/${driverId}/actions/${event.id}/close`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ kind: event.kind, reason }),
+        });
     },
     async findAssignments(): Promise<AssignmentOverview> {
         return (await request("/assignments")).json();

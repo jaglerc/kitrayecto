@@ -28,15 +28,15 @@ const toVehicle = (record: { vehiculo_id: number; tipo_vehiculo: string; placa: 
 });
 
 export class TripsRepository {
-    static async findCheckedInVehicle(conductorId: number): Promise<TripVehicle | null> {
-        const result = await pool.query<CheckedInVehicleRecord>(
+    static async findCheckedInVehicle(conductorId: number, db: PoolClient | typeof pool = pool): Promise<TripVehicle | null> {
+        const result = await db.query<CheckedInVehicleRecord>(
             `SELECT i.vehiculo_id,
                     v.tipo_vehiculo::text AS tipo_vehiculo,
                     v.placa
              FROM inspecciones_vehiculares i
              JOIN vehiculo v ON v.id = i.vehiculo_id
              WHERE i.conductor_id = $1
-               AND i.tipo_operacion::text = 'Check_in'
+               AND i.tipo_operacion::text = 'Check_in' AND i.cerrado_por IS NULL
                AND i.created_at::date = (CURRENT_TIMESTAMP AT TIME ZONE 'America/Bogota')::date
                AND NOT EXISTS (
                    SELECT 1
@@ -97,7 +97,7 @@ export class TripsRepository {
                      ) AS ubicacion_id
                  ) ultima_ubicacion ON TRUE
                  WHERE i.conductor_id = $1
-                   AND i.tipo_operacion::text = 'Check_in'
+                   AND i.tipo_operacion::text = 'Check_in' AND i.cerrado_por IS NULL
                    AND i.created_at::date = (CURRENT_TIMESTAMP AT TIME ZONE 'America/Bogota')::date
                    AND NOT EXISTS (
                        SELECT 1 FROM inspecciones_vehiculares checkout
@@ -176,6 +176,9 @@ export class TripsRepository {
                 [conductorId]
             );
             if (active.rowCount) throw new Error("ACTIVE_TRIP_EXISTS");
+
+            const checkedIn = await this.findCheckedInVehicle(conductorId, client);
+            if (checkedIn?.id !== vehicleId) throw new Error("CHECK_IN_CLOSED");
 
             const countResult = await client.query<{ total: number }>(
                 `SELECT COUNT(*)::integer AS total FROM trayectos

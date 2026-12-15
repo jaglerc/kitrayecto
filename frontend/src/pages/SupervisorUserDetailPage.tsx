@@ -96,6 +96,29 @@ export default function SupervisorUserDetailPage() {
         finally { setSaving(false); }
     };
 
+    const changePassword = async (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        if (!user || saving || uploading) return;
+        const passwordForm = event.currentTarget;
+        const fields = new FormData(passwordForm);
+        const password = String(fields.get("password") ?? "");
+        setError(null); setSuccess(null);
+        if (password !== fields.get("confirmation")) {
+            setError("Las contraseñas deben coincidir.");
+            return;
+        }
+        setSaving(true);
+        try {
+            await supervisorUsersService.changePassword(user.id, password);
+            passwordForm.reset();
+            setSuccess("Contraseña actualizada.");
+        } catch (reason) {
+            setError(reason instanceof Error ? reason.message : "No fue posible cambiar la contraseña");
+        } finally {
+            setSaving(false);
+        }
+    };
+
     const changeStatus = async () => {
         if (!user || saving || uploading) return;
         const next = !user.estado;
@@ -168,6 +191,23 @@ export default function SupervisorUserDetailPage() {
                         <div><p className="text-lg font-bold text-gray-900">{[user.nombre, user.segundoNombre, user.apellido].filter(Boolean).join(" ")}</p><p className="mt-1 text-sm text-gray-500">{user.role} · C.C. {user.cedula}</p></div>
                         <div className="flex items-center gap-3"><span className={`rounded-full px-3 py-1 text-xs font-semibold ${user.estado ? "bg-emerald-50 text-emerald-700" : "bg-gray-100 text-gray-500"}`}>{user.estado ? "Activo" : "Inactivo"}</span><button type="button" disabled={saving} onClick={() => void changeStatus()} className={`rounded-lg px-4 py-2 text-sm font-semibold ${user.estado ? "border border-red-200 text-red-600" : "bg-emerald-600 text-white"}`}>{user.estado ? "Desactivar" : "Reactivar"}</button></div>
                     </section>
+
+                    {user.role === "Conductor" && (
+                        <form key={user.id} onSubmit={(event) => void changePassword(event)} className="mt-5 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+                            <h2 className="mb-4 font-bold text-gray-900">Cambiar contraseña</h2>
+                            <div className="grid gap-4 sm:grid-cols-2">
+                                <label className="text-sm font-medium text-gray-700">
+                                    Nueva contraseña
+                                    <input name="password" type="password" autoComplete="new-password" required minLength={8} maxLength={72} className="mt-2 w-full rounded-xl border border-gray-200 px-3 py-3" />
+                                </label>
+                                <label className="text-sm font-medium text-gray-700">
+                                    Confirmar contraseña
+                                    <input name="confirmation" type="password" autoComplete="new-password" required minLength={8} maxLength={72} className="mt-2 w-full rounded-xl border border-gray-200 px-3 py-3" />
+                                </label>
+                            </div>
+                            <button type="submit" disabled={saving || uploading} className="mt-4 rounded-xl bg-amber-400 px-6 py-3 text-sm font-bold disabled:opacity-50">Guardar contraseña</button>
+                        </form>
+                    )}
 
                     <form onSubmit={(event) => void save(event)} className="mt-5 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
                         <h2 className="mb-4 font-bold text-gray-900">Información del usuario</h2>

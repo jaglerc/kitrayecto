@@ -27,7 +27,7 @@ export class AccidentsRepository {
              FROM accidentes_trayectos a
              JOIN trayectos t ON t.id = a.trayecto_id
              JOIN vehiculo v ON v.id = t.vehiculo_id
-             WHERE a.trayecto_id = $1 AND a.formulario_completado = FALSE
+             WHERE a.trayecto_id = $1 AND a.formulario_completado = FALSE AND a.cerrado_por IS NULL
              ORDER BY a.created_at DESC LIMIT 1`,
             [tripId]
         );
@@ -59,7 +59,7 @@ export class AccidentsRepository {
              FROM accidentes_trayectos a
              JOIN trayectos t ON t.id = a.trayecto_id
              JOIN vehiculo v ON v.id = t.vehiculo_id
-             WHERE t.conductor_id = $1 AND a.formulario_completado = FALSE
+             WHERE t.conductor_id = $1 AND a.formulario_completado = FALSE AND a.cerrado_por IS NULL
              ORDER BY a.created_at DESC`,
             [conductorId]
         );
@@ -75,7 +75,7 @@ export class AccidentsRepository {
              JOIN trayectos t ON t.id = a.trayecto_id
              JOIN vehiculo v ON v.id = t.vehiculo_id
              JOIN usuario u ON u.id = t.conductor_id
-             WHERE a.id = $1 AND t.conductor_id = $2 AND a.formulario_completado = FALSE`,
+             WHERE a.id = $1 AND t.conductor_id = $2 AND a.formulario_completado = FALSE AND a.cerrado_por IS NULL`,
             [accidentId, conductorId]
         );
         const row = result.rows[0];
@@ -99,7 +99,7 @@ export class AccidentsRepository {
                      formulario_completado = TRUE
                  FROM trayectos t
                  WHERE a.id = $7 AND a.trayecto_id = t.id AND t.conductor_id = $8
-                   AND a.formulario_completado = FALSE
+                   AND a.formulario_completado = FALSE AND a.cerrado_por IS NULL
                  RETURNING a.id`,
                 [input.accidentTime, input.location.trim(), input.description.trim(), input.driverInjured,
                     input.vehicleDamaged, input.thirdPartiesInvolved, accidentId, conductorId]
