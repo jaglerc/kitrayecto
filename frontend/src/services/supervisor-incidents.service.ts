@@ -16,6 +16,7 @@ export interface SupervisorIncident {
     assigneeId: number | null;
     assignee: string | null;
     formCompleted: boolean | null;
+    formClosed?: boolean;
     accidentDetails: { location: string | null; time: string | null; driverInjured: boolean | null; vehicleDamaged: boolean | null; thirdParties: boolean | null };
     history: { id: string; status: CaseStatus; note: string; createdAt: string; author: string; assignee: string | null }[];
     type: string;

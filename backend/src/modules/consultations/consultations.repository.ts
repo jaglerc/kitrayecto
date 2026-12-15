@@ -123,15 +123,15 @@ const accidentsListQuery = `
         a.id,
         a.created_at AS occurred_at,
         'Accidente reportado' AS title,
-        a.descripcion AS subtitle,
-        'Completado' AS status,
+        COALESCE(a.descripcion, a.motivo_cierre, 'Accidente reportado') AS subtitle,
+        CASE WHEN a.cerrado_por IS NULL THEN 'Completado' ELSE 'Cerrado por supervisión' END AS status,
         v.tipo_vehiculo::text AS vehicle_type,
         v.placa AS plate
     FROM accidentes_trayectos a
     JOIN trayectos t ON t.id = a.trayecto_id
     JOIN vehiculo v ON v.id = t.vehiculo_id
     WHERE t.conductor_id = $1
-      AND a.formulario_completado = TRUE
+      AND (a.formulario_completado = TRUE OR a.cerrado_por IS NOT NULL)
     ORDER BY a.created_at DESC
 `;
 
@@ -315,8 +315,9 @@ const accidentsDetailQuery = `
         a.id,
         a.created_at AS occurred_at,
         'Accidente reportado' AS title,
-        COALESCE(a.descripcion, 'Formulario pendiente') AS subtitle,
+        COALESCE(a.descripcion, a.motivo_cierre, 'Formulario pendiente') AS subtitle,
         CASE
+            WHEN a.cerrado_por IS NOT NULL THEN 'Cerrado por supervisión'
             WHEN a.formulario_completado THEN 'Completado'
             ELSE 'Pendiente'
         END AS status,

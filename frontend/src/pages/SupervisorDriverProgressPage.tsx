@@ -7,6 +7,7 @@ import type { DriverEvent, DriverProgress } from "../services/driver-progress.se
 const eventNames: Record<DriverEvent["kind"], string> = {
     Check_in: "Entrada registrada",
     Check_out: "Salida registrada",
+    Shift_closed: "Jornada cerrada por supervisión",
     Trip_start: "Viaje iniciado",
     Trip_end: "Viaje finalizado",
     Accident_report: "Accidente reportado",
@@ -21,7 +22,7 @@ function getProgress(driver: DriverProgress) {
     if (driver.events.some((event) => event.kind === "Trip_start" && event.status === "En curso")) {
         return { state: "Viaje en curso", next: null };
     }
-    if (last?.kind === "Check_out") return { state: "Jornada cerrada", next: null };
+    if ((last?.kind === "Check_out" || last?.kind === "Shift_closed")) return { state: "Jornada cerrada", next: null };
     if (last?.kind === "Trip_end" && driver.events.some((event) => event.kind === "Check_in")) {
         return { state: "Jornada abierta", next: "Registrar la salida al terminar la jornada" };
     }
@@ -42,6 +43,28 @@ export default function SupervisorDriverProgressPage() {
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
 
+    const [closing, setClosing] = useState<{ driverId: number; event: DriverEvent } | null>(null);
+    const [reason, setReason] = useState("");
+    const [success, setSuccess] = useState("");
+
+    async function closeAction() {
+        if (!closing || busy || !reason.trim()) return;
+        setBusy(true);
+        setError("");
+        setSuccess("");
+        try {
+            await driverProgressService.close(closing.driverId, closing.event, reason.trim());
+            setClosing(null);
+            setReason("");
+            setSuccess("Acción cerrada.");
+            await refresh();
+        } catch (failure) {
+            setError(failure instanceof Error ? failure.message : "No fue posible cerrar la acción");
+        } finally {
+            setBusy(false);
+        }
+    }
+
     async function refresh() {
         setBusy(true);
         setError("");
@@ -59,10 +82,7 @@ export default function SupervisorDriverProgressPage() {
     const drivers = overview?.drivers.map((driver) => ({
         driver,
         progress: getProgress(driver),
-        pending: driver.events.filter((event) =>
-            (event.kind === "Trip_start" && event.status === "En curso") ||
-            (event.kind === "Accident_report" && event.status === "Formulario pendiente")
-        ),
+        pending: driver.events.filter((event) => event.closable),
     })).filter(({ driver, progress, pending }) => {
         const matchesSearch = [driver.name, ...driver.events.map((event) => event.plate)]
             .some((value) => value?.toLowerCase().includes(search.trim().toLowerCase()));
@@ -77,7 +97,7 @@ export default function SupervisorDriverProgressPage() {
                 <header className="flex flex-wrap items-start justify-between gap-4">
                     <div>
                         <h1 className="text-2xl font-bold text-gray-900 md:text-3xl">Seguimiento de conductores</h1>
-                        <p className="mt-1 text-sm text-gray-600">Actividad confirmada de hoy y pendientes de viajes y accidentes.</p>
+                        <p className="mt-1 text-sm text-gray-600">Actividad de hoy y acciones pendientes de los conductores.</p>
                     </div>
                     <button type="button" disabled={busy} onClick={() => void refresh()} className="rounded-lg border bg-white px-4 py-2 text-sm font-semibold disabled:opacity-50">Actualizar</button>
                 </header>
@@ -93,6 +113,7 @@ export default function SupervisorDriverProgressPage() {
                     </label>
                 </div>
                 {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+                {success && <p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{success}</p>}
                 {!overview && busy && <p role="status" className="text-sm text-gray-600">Cargando conductores…</p>}
                 {drivers?.length === 0 && <p className="text-sm text-gray-600">No hay conductores para los filtros seleccionados.</p>}
                 {drivers?.map(({ driver, progress: { state, next }, pending }) => {
@@ -108,9 +129,20 @@ export default function SupervisorDriverProgressPage() {
                                 <ul aria-label="Pendientes" className="space-y-2">
                                     {pending.map((event) => (
                                         <li key={`${event.kind}-${event.id}`} className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-950">
-                                            <strong>{event.kind === "Trip_start" ? "Ruta abierta" : "Accidente reportado"}</strong>
-                                            {" · "}{event.kind === "Trip_start" ? "Falta cerrar el viaje" : "Falta completar el formulario de detalles"}
+                                            <strong>{event.kind === "Trip_start" ? "Viaje en curso" : event.kind === "Check_in" ? "Jornada abierta" : "Formulario de accidente pendiente"}</strong>
                                             {" · #"}{event.id}{" · "}{event.plate}
+                                            {closing?.driverId === driver.id && closing.event.kind === event.kind && closing.event.id === event.id ? (
+                                                <form className="mt-2 space-y-2" onSubmit={(submit) => { submit.preventDefault(); void closeAction(); }}>
+                                                    <label className="block font-medium">
+                                                        Motivo del cierre
+                                                        <textarea required maxLength={300} value={reason} onChange={(input) => setReason(input.target.value)} className="mt-1 w-full rounded-lg border bg-white p-2" />
+                                                    </label>
+                                                    <button type="submit" disabled={busy || !reason.trim()} className="rounded-lg bg-amber-400 px-3 py-2 font-semibold disabled:opacity-50">Confirmar cierre</button>
+                                                    <button type="button" disabled={busy} onClick={() => setClosing(null)} className="ml-2 px-3 py-2">Cancelar</button>
+                                                </form>
+                                            ) : (
+                                                <button type="button" disabled={busy} onClick={() => { setReason(""); setClosing({ driverId: driver.id, event }); }} className="ml-3 rounded-lg border border-amber-300 bg-white px-3 py-2 font-semibold disabled:opacity-50">Cerrar acción</button>
+                                            )}
                                         </li>
                                     ))}
                                 </ul>
@@ -123,7 +155,10 @@ export default function SupervisorDriverProgressPage() {
                                         {driver.events.map((event) => (
                                             <li key={`${event.kind}-${event.id}`}>
                                                 <time dateTime={event.at}>{time.format(new Date(event.at))}</time> · {eventNames[event.kind]} · {event.plate}
-                                                {event.kind.startsWith("Trip") ? ` · Viaje #${event.id}` : ` · ${event.status}`}
+                                                {event.kind.startsWith("Trip") && ` · Viaje #${event.id}`}
+                                                {` · ${event.status}`}
+                                                {event.closedBy && ` · Cerrado por ${event.closedBy}`}
+                                                {event.reason && ` · Motivo: ${event.reason}`}
                                             </li>
                                         ))}
                                     </ol>

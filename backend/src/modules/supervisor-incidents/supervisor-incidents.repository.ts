@@ -34,6 +34,7 @@ export class SupervisorIncidentsRepository {
                 'status', c.estado, 'revision', COALESCE(c.revision::text, '0'),
                 'assigneeId', c.responsable_id, 'assignee', NULLIF(concat_ws(' ', assigned.nombre, assigned.apellido), ''),
                 'formCompleted', c.formulario_completado,
+                'formClosed', accident.cerrado_por IS NOT NULL,
                 'accidentDetails', json_build_object('location', c.ubicacion, 'time', c.hora,
                     'driverInjured', c.conductor_lesionado, 'vehicleDamaged', c.danos_vehiculo, 'thirdParties', c.terceros),
                 'driver', json_build_object('id', c.conductor_id, 'name', c.conductor),
@@ -49,6 +50,7 @@ export class SupervisorIncidentsRepository {
                     WHERE h.tipo = c.categoria AND h.registro_id = c.id), '[]'::json)
             ) ORDER BY c.fecha DESC, c.categoria, c.id DESC), '[]'::json) AS items
             FROM paged c LEFT JOIN usuario assigned ON assigned.id = c.responsable_id
+            LEFT JOIN accidentes_trayectos accident ON c.categoria = 'accidente' AND accident.id = c.id
         `, [search, category, status, pageSize, (page - 1) * pageSize]);
         return { ...result.rows[0]!, page, pageSize };
     }

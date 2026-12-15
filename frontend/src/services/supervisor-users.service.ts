@@ -157,6 +157,15 @@ export const supervisorUsersService = {
         return response.json();
     },
 
+    async changePassword(userId: number, password: string): Promise<void> {
+        const response = await fetch(`${API_URL}/supervisor/users/${userId}/password`, {
+            method: "PATCH",
+            headers: headers(),
+            body: JSON.stringify({ password }),
+        });
+        if (!response.ok) throw new Error(await errorMessage(response, "No fue posible cambiar la contraseña"));
+    },
+
     async updateStatus(userId: number, estado: boolean): Promise<CreatedSupervisorUser> {
         const response = await fetch(`${API_URL}/supervisor/users/${userId}/status`, {
             method: "PATCH",

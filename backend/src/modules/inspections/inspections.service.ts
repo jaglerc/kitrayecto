@@ -123,6 +123,9 @@ export class InspectionsService {
             if (error instanceof Error && error.message === "CHECK_IN_VEHICLE_NOT_ASSIGNED") {
                 throw new InspectionConflictError("El vehículo ya no está habilitado para tu jornada. Consulta con supervisión.");
             }
+            if (error instanceof Error && error.message === "CHECK_OUT_UNAVAILABLE") {
+                throw new InspectionConflictError("La jornada ya está cerrada o hay un viaje en curso");
+            }
             if (error instanceof Error && error.message === "DUPLICATE_CHECK_IN") {
                 throw new InspectionConflictError("Ya registraste el checklist de entrada de hoy");
             }

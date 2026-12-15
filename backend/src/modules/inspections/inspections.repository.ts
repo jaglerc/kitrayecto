@@ -198,6 +198,24 @@ export class InspectionsRepository {
                 );
                 if (prior.rowCount) throw new Error("DUPLICATE_CHECK_IN");
             }
+            if (operation === "Check_out") {
+                await client.query("SELECT pg_advisory_xact_lock($1)", [conductorId]);
+                const open = await client.query(
+                    `SELECT 1 FROM inspecciones_vehiculares i
+                     WHERE i.conductor_id = $1 AND i.vehiculo_id = $2
+                       AND i.tipo_operacion::text = 'Check_in' AND i.cerrado_por IS NULL
+                       AND i.created_at::date = (CURRENT_TIMESTAMP AT TIME ZONE 'America/Bogota')::date
+                       AND NOT EXISTS (
+                           SELECT 1 FROM inspecciones_vehiculares o
+                           WHERE o.conductor_id = i.conductor_id AND o.vehiculo_id = i.vehiculo_id
+                             AND o.tipo_operacion::text = 'Check_out' AND o.created_at > i.created_at
+                       )
+                       AND NOT EXISTS (SELECT 1 FROM trayectos t
+                           WHERE t.conductor_id = i.conductor_id AND t.estado::text = 'En curso')`,
+                    [conductorId, vehicleId]
+                );
+                if (!open.rowCount) throw new Error("CHECK_OUT_UNAVAILABLE");
+            }
             const result = await client.query<InspectionRecord>(
                 `INSERT INTO inspecciones_vehiculares
                     (vehiculo_id, conductor_id, tipo_operacion, estado, kilometraje)

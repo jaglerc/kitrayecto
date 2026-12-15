@@ -96,6 +96,9 @@ export class TripsService {
             if (error instanceof Error && error.message === "ACTIVE_TRIP_EXISTS") {
                 throw new TripConflictError("Ya tienes un viaje en curso");
             }
+            if (error instanceof Error && error.message === "CHECK_IN_CLOSED") {
+                throw new TripConflictError("La jornada ya está cerrada");
+            }
             throw error;
         }
     }
