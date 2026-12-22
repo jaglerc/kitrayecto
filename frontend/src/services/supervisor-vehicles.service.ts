@@ -26,6 +26,7 @@ export interface SupervisorVehicleInput {
 }
 
 export interface SupervisorVehicle extends SupervisorVehicleInput {
+    corrected: boolean;
     id: number;
     active: boolean;
     createdAt: string | null;
@@ -47,7 +48,28 @@ export interface VehicleListResult { items: SupervisorVehicle[]; total: number; 
 const API = (import.meta.env.VITE_API_URL ?? "http://localhost:3000").replace(/\/+$/, "");
 const headers = (): HeadersInit => ({ "Content-Type": "application/json", ...(localStorage.getItem("token") ? { Authorization: `Bearer ${localStorage.getItem("token")}` } : {}) });
 const message = async (response: Response, fallback: string): Promise<string> => { try { return ((await response.json()) as { message?: string }).message ?? fallback; } catch { return fallback; } };
+export interface Reading {
+    id: number; vehicleId: number; plate: string; mileage: number; previous: number | null;
+    date: string; actor: string; origin: string; notes: string | null; reason: string | null;
+    corrections: Array<{id: number; driver: string; mileage: number; corrected: number}> | null;
+    photo?: string; previousId: number | null;
+}
+export interface MileageHistory {
+    items: Reading[]; more: boolean; fuel: number | null;
+    open: Array<{id: number; driver: string; mileage: number}>;
+}
+async function mileageRequest<T>(path: string, body?: object): Promise<T> {
+    const response = await fetch(`${API}/supervisor/vehicles/${path}`, {
+        headers: headers(), ...(body ? { method: "PATCH", body: JSON.stringify(body) } : {}),
+    });
+    if (!response.ok) throw new Error(await message(response, "No fue posible consultar o guardar el kilometraje"));
+    return response.status === 204 ? undefined as T : response.json();
+}
 export const supervisorVehiclesService = {
+    activity: () => mileageRequest<Reading[]>("mileage-activity"),
+    history: (id: number, before?: number) => mileageRequest<MileageHistory>(
+        id + "/mileage-history" + (before ? "?before=" + before : "")),
+    adjust: (id: number, data: object) => mileageRequest<void>(id + "/mileage", data),
     async list(input: { search?: string; type?: VehicleType | ""; active?: "" | "true" | "false"; page?: number } = {}): Promise<VehicleListResult> {
         const query = new URLSearchParams({ page: String(input.page ?? 1), pageSize: "12" });
         if (input.search) query.set("search", input.search);

@@ -72,6 +72,7 @@ export interface SupervisorVehicleListInput {
 }
 
 export interface SupervisorVehicleSummary {
+    corrected: boolean;
     id: number;
     type: VehicleType;
     plate: string;

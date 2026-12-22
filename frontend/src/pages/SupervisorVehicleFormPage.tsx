@@ -3,6 +3,7 @@ import { useNavigate, useParams } from "react-router";
 import DeleteAction from "../components/supervisor/DeleteAction";
 import { deletionService } from "../services/deletion.service";
 
+import { MileagePanel } from "../components/supervisor/MileagePanel";
 import SupervisorSidebar from "../components/supervisor/SupervisorSidebar";
 import vehicleIcon from "../icons/supervisor/vehicle.svg";
 import { storageService } from "../services/storage.service";
@@ -148,12 +149,23 @@ export default function SupervisorVehicleFormPage() {
             </header>
             {error && <Message danger>{error}</Message>}{success && <Message>{success}</Message>}
             {vehicle && <section className="mt-6 flex flex-col gap-4 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between"><div><p className="text-lg font-bold text-gray-900">{vehicle.plate}</p><p className="mt-1 text-sm capitalize text-gray-500">{vehicle.type}{vehicle.brand ? ` · ${vehicle.brand}` : ""}</p></div><div className="flex items-center gap-3"><span className={`rounded-full px-3 py-1 text-xs font-semibold ${vehicle.active ? "bg-emerald-50 text-emerald-700" : "bg-gray-100 text-gray-500"}`}>{vehicle.active ? "Activo" : "Inactivo"}</span><button type="button" onClick={toggleStatus} disabled={saving} className={`rounded-lg px-4 py-2 text-sm font-semibold ${vehicle.active ? "border border-red-200 text-red-600" : "bg-emerald-600 text-white"}`}>{vehicle.active ? "Desactivar" : "Reactivar"}</button></div></section>}
+            {vehicle && <MileagePanel key={vehicle.id} vehicle={vehicle} disabled={saving} onSaved={(value, corrected) => {
+                const remaining = vehicle.nextOilChangeKm === null ? null : vehicle.nextOilChangeKm - value;
+                setVehicle({
+                    ...vehicle, currentMileage: value, corrected, oilRemainingKm: remaining,
+                    oilStatus: !vehicle.oilControlEnabled ? "disabled" : remaining === null ? "pending"
+                        : remaining <= 0 ? "overdue" : remaining <= (vehicle.oilWarningMarginKm ?? 0) ? "upcoming" : "ok",
+                });
+                set("currentMileage", value);
+                setSuccess("Kilometraje actualizado. El ajuste quedó registrado en el historial.");
+                setError(null);
+            }} />}
             <form onSubmit={submit} className="mt-6 space-y-6">
                 <Card title="Información del vehículo"><div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
                     <Field label="Tipo de vehículo *"><select value={form.type} onChange={(e) => set("type", e.target.value as VehicleType)} className="control"><option value="camioneta">Camioneta</option><option value="motocicleta">Motocicleta</option><option value="motocarguero">Motocarguero</option><option value="camión">Camión</option><option value="carro">Carro</option></select></Field>
                     <Field label="Placa *"><input required value={form.plate} onChange={(e) => set("plate", e.target.value)} className="control uppercase" /></Field>
                     <Field label="Fecha de matrícula *"><input required max={new Date().toISOString().slice(0, 10)} type="date" value={form.registrationDate} onChange={(e) => set("registrationDate", e.target.value)} className="control" /></Field>
-                    <Field label="Kilometraje actual (opcional)"><input min={0} type="number" value={form.currentMileage ?? ""} onChange={(e) => set("currentMileage", nullableNumber(e.target.value))} placeholder="Se establecerá en la primera lectura" className="control" /></Field>
+                    {!editing && <Field label="Kilometraje inicial (opcional)"><input min={0} type="number" value={form.currentMileage ?? ""} onChange={(e) => set("currentMileage", nullableNumber(e.target.value))} placeholder="Se establecerá en la primera lectura" className="control" /></Field>}
                     <Field label="Marca"><input value={form.brand ?? ""} onChange={(e) => set("brand", e.target.value || null)} className="control" /></Field>
                     <Field label="Licencia de tránsito"><input value={form.transitLicense ?? ""} onChange={(e) => set("transitLicense", e.target.value || null)} className="control" /></Field>
                     <Field label="Propietario"><input value={form.owner ?? ""} onChange={(e) => set("owner", e.target.value || null)} className="control" /></Field>

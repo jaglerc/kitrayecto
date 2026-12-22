@@ -21,7 +21,7 @@ export class VehicleMileageRepository {
         if (!row) throw new Error("VEHICLE_NOT_FOUND");
         const previous = Number(row.kilometraje_actual ?? 0);
         if (input.mileage < previous) throw new Error("MILEAGE_LOWER_THAN_CURRENT");
-        if (input.mileage === previous) return;
+        if (row.kilometraje_actual != null && input.mileage === previous) return;
 
         await client.query(
             "UPDATE vehiculo SET kilometraje_actual = $2 WHERE id = $1",
@@ -29,9 +29,9 @@ export class VehicleMileageRepository {
         );
         await client.query(
             `INSERT INTO lecturas_kilometraje
-                (vehiculo_id, kilometraje, origen, referencia_id, registrado_por, created_at)
-             VALUES ($1, $2, $3, $4, $5, CURRENT_TIMESTAMP)`,
-            [input.vehicleId, input.mileage, input.origin, input.referenceId, input.registeredBy]
+                (vehiculo_id, kilometraje, origen, referencia_id, registrado_por, created_at, kilometraje_anterior)
+             VALUES ($1, $2, $3, $4, $5, CURRENT_TIMESTAMP, $6)`,
+            [input.vehicleId, input.mileage, input.origin, input.referenceId, input.registeredBy, row.kilometraje_actual]
         );
     }
 }

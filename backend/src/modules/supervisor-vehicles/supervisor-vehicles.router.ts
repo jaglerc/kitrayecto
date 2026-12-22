@@ -3,9 +3,11 @@ import { AuthMiddleware } from "../../middleware/authmiddleware.js";
 import { RoleMiddleware } from "../../middleware/rolemiddleware.js";
 import { SupervisorVehiclesController } from "./supervisor-vehicles.controller.js";
 import { DeletionsController } from "../deletions/deletions.controller.js";
+import { mileageRouter } from "./mileage.js";
 
 const router = Router();
 router.use(AuthMiddleware, RoleMiddleware("Supervisor", "Administrador"));
+router.use(mileageRouter);
 router.get("/", SupervisorVehiclesController.findMany);
 router.post("/", SupervisorVehiclesController.create);
 router.get("/:vehicleId", SupervisorVehiclesController.findById);
