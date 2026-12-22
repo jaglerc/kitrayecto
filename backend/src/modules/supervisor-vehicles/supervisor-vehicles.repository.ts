@@ -1,3 +1,4 @@
+import { MileageConflict } from "./mileage-adjustment.js";
 import type { PoolClient } from "pg";
 
 import { pool } from "../../database/database.js";
@@ -14,6 +15,7 @@ import type {
 } from "./supervisor-vehicles.types.js";
 
 interface VehicleRow {
+    corrected: boolean;
     id: number;
     tipo_vehiculo: string;
     placa: string;
@@ -92,6 +94,7 @@ const mapRow = (row: VehicleRow): SupervisorVehicleDetail => {
         brand: row.marca,
         owner: row.propietario,
         currentMileage: mileage,
+        corrected: row.corrected,
         active: row.estado,
         createdAt: row.created_at,
         oilControlEnabled: oilEnabled,
@@ -117,7 +120,9 @@ const mapRow = (row: VehicleRow): SupervisorVehicleDetail => {
 };
 
 const select = `
-    SELECT v.id, v.tipo_vehiculo::text, v.placa, v.licencia_transito,
+    SELECT COALESCE((SELECT l.kilometraje_anterior > l.kilometraje FROM lecturas_kilometraje l
+                     WHERE l.vehiculo_id = v.id ORDER BY l.id DESC LIMIT 1), false) AS corrected,
+           v.id, v.tipo_vehiculo::text, v.placa, v.licencia_transito,
            v.marca, v.propietario, v.kilometraje_actual, v.estado, v.fecha_matricula::text,
            v.created_at::text,
            ca.activo AS control_aceite_activo, ca.intervalo_km AS intervalo_aceite_km,
@@ -280,25 +285,19 @@ export class SupervisorVehiclesRepository {
         finally { client.release(); }
     }
 
-    static async update(vehicleId: number, actor: AuthenticatedUser, input: SupervisorVehicleInput): Promise<SupervisorVehicleDetail | null> {
+    static async update(vehicleId: number, input: SupervisorVehicleInput): Promise<SupervisorVehicleDetail | null> {
         const client = await pool.connect();
         try {
             await client.query("BEGIN");
             const current = await client.query<{ kilometraje_actual: string | null }>("SELECT kilometraje_actual FROM vehiculo WHERE id = $1 FOR UPDATE", [vehicleId]);
             if (!current.rows[0]) { await client.query("ROLLBACK"); return null; }
             const previousMileage = current.rows[0].kilometraje_actual === null ? null : Number(current.rows[0].kilometraje_actual);
+            if (previousMileage !== input.currentMileage) throw new MileageConflict("Actualiza la ficha antes de guardar");
             await client.query(
                 `UPDATE vehiculo SET tipo_vehiculo = $2, placa = $3, licencia_transito = $4,
-                    marca = $5, propietario = $6, kilometraje_actual = $7, fecha_matricula = $8 WHERE id = $1`,
-                [vehicleId, input.databaseType, input.plate, input.transitLicense, input.brand, input.owner, input.currentMileage, input.registrationDate]
+                    marca = $5, propietario = $6, fecha_matricula = $7 WHERE id = $1`,
+                [vehicleId, input.databaseType, input.plate, input.transitLicense, input.brand, input.owner, input.registrationDate]
             );
-            if (input.currentMileage !== null && (previousMileage === null || input.currentMileage > previousMileage)) {
-                await client.query(
-                    `INSERT INTO lecturas_kilometraje (vehiculo_id, kilometraje, origen, referencia_id, registrado_por, created_at)
-                     VALUES ($1, $2, 'Ajuste_supervisor', $1, $3, CURRENT_TIMESTAMP)`,
-                    [vehicleId, input.currentMileage, actor.id]
-                );
-            }
             await saveConfigurations(client, vehicleId, input);
             await client.query("COMMIT");
             return this.findById(vehicleId);

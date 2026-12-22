@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 
+import { MileageActivity } from "../components/supervisor/MileagePanel";
 import SupervisorSidebar from "../components/supervisor/SupervisorSidebar";
 import SupervisorStatCard from "../components/supervisor/SupervisorStatCard";
 import alertIcon from "../icons/supervisor/alert.svg";
@@ -23,6 +24,12 @@ const emptyDashboard: SupervisorDashboard = {
 };
 
 const quickActions = [
+    {
+        icon: vehicleIcon,
+        title: "Ajustar kilometraje",
+        description: "Buscar por placa y corregir una lectura",
+        path: "/supervisor/vehicles?adjust=1",
+    },
     {
         icon: usersIcon,
         title: "Seguimiento de conductores",
@@ -189,14 +196,7 @@ export default function SupervisorDashboardPage() {
                 <div className="mt-6 grid gap-6 xl:grid-cols-[1.4fr_1fr]">
                     <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
                         <h2 className="text-base font-bold">Actividad reciente</h2>
-                        <div className="mt-6 rounded-xl border border-dashed border-gray-200 p-10 text-center">
-                            <p className="text-sm font-medium text-gray-600">
-                                Sin actividad registrada
-                            </p>
-                            <p className="mt-1 text-xs text-gray-400">
-                                La actividad aparecerá cuando implementemos la auditoría de acciones del supervisor.
-                            </p>
-                        </div>
+                        <MileageActivity />
                     </section>
 
                     <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">

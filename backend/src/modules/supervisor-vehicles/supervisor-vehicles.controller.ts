@@ -1,3 +1,4 @@
+import { MileageConflict } from "./mileage-adjustment.js";
 import type { Request, Response } from "express";
 
 import type { AuthenticatedUser } from "../auth/auth.types.js";
@@ -63,7 +64,7 @@ export class SupervisorVehiclesController {
     }
 
     static async update(req: Request, res: Response): Promise<void> {
-        try { res.status(200).json(await SupervisorVehiclesService.update(res.locals.user as AuthenticatedUser, Number(req.params.vehicleId), inputFrom(req.body as Record<string, unknown>))); }
+        try { res.status(200).json(await SupervisorVehiclesService.update(Number(req.params.vehicleId), inputFrom(req.body as Record<string, unknown>))); }
         catch (error) { SupervisorVehiclesController.handle(error, res); }
     }
 
@@ -85,7 +86,7 @@ export class SupervisorVehiclesController {
 
     private static handle(error: unknown, res: Response): void {
         if (error instanceof SupervisorVehicleValidationError) { res.status(400).json({ message: error.message }); return; }
-        if (error instanceof SupervisorVehicleConflictError) { res.status(409).json({ message: error.message }); return; }
+        if (error instanceof MileageConflict || error instanceof SupervisorVehicleConflictError) { res.status(409).json({ message: error.message }); return; }
         if (error instanceof SupervisorVehicleNotFoundError) { res.status(404).json({ message: error.message }); return; }
         console.error("No fue posible gestionar el vehículo:", error);
         res.status(500).json({ message: "No fue posible gestionar el vehículo" });

@@ -59,21 +59,18 @@ export class SupervisorVehiclesService {
         return this.findById(created.id);
     }
 
-    static async update(actor: AuthenticatedUser, vehicleId: number, input: SupervisorVehicleInput): Promise<SupervisorVehicleDetail> {
+    static async update(vehicleId: number, input: SupervisorVehicleInput): Promise<SupervisorVehicleDetail> {
         this.validateId(vehicleId);
         const existing = await this.findById(vehicleId);
         const normalized = this.normalize(input);
         await this.validate(normalized);
-        if (existing.currentMileage !== null && normalized.currentMileage === null) {
-            throw new SupervisorVehicleValidationError("El kilometraje registrado no se puede eliminar");
-        }
-        if (existing.currentMileage !== null && normalized.currentMileage !== null && normalized.currentMileage < existing.currentMileage) {
-            throw new SupervisorVehicleValidationError("El kilometraje no puede ser menor al registrado actualmente");
+        if (existing.currentMileage !== normalized.currentMileage) {
+            throw new SupervisorVehicleConflictError("Actualiza la ficha y usa Ajustar kilometraje para modificar la lectura");
         }
         if (await SupervisorVehiclesRepository.plateExists(normalized.plate, vehicleId)) {
             throw new SupervisorVehicleConflictError("Ya existe un vehículo con esta placa");
         }
-        const updated = await SupervisorVehiclesRepository.update(vehicleId, actor, normalized);
+        const updated = await SupervisorVehiclesRepository.update(vehicleId, normalized);
         if (!updated) throw new SupervisorVehicleNotFoundError("El vehículo no existe");
         return this.findById(vehicleId);
     }
