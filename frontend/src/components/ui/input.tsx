@@ -11,6 +11,7 @@ interface InputProps {
 
     leftIcon?: ReactNode;
     rightIcon?: ReactNode;
+    rightIconLabel?: string;
 
     onRightIconClick?: () => void;
 
@@ -26,6 +27,7 @@ export default function Input({
     inputMode,
     leftIcon,
     rightIcon,
+    rightIconLabel,
     onRightIconClick,
     disabled = false,
 }: InputProps) {
@@ -69,9 +71,11 @@ export default function Input({
             {rightIcon && (
                 <button
                     type="button"
+                    aria-label={rightIconLabel}
+                    title={rightIconLabel}
                     onClick={onRightIconClick}
                     disabled={disabled}
-                    className="absolute right-4 flex items-center text-gray-400 hover:text-gray-600"
+                    className="absolute right-1 flex h-11 w-11 items-center justify-center rounded-lg text-gray-500 hover:text-gray-700 focus-visible:outline-2 focus-visible:outline-amber-600 disabled:opacity-50"
                 >
                     {rightIcon}
                 </button>
