@@ -8,6 +8,7 @@ export default function Login() {
     const navigate = useNavigate();
     const [cedula, setCedula] = useState("");
     const [password, setPassword] = useState("");
+    const [mostrarClave, setMostrarClave] = useState(false);
     const [cargando, setCargando] = useState(false);
     const [mensajeError, setMensajeError] = useState("");
     const [mensajeExito, setMensajeExito] = useState("");
@@ -30,6 +31,7 @@ export default function Login() {
             return;
         }
 
+        setMostrarClave(false);
         setCargando(true);
 
         authService
@@ -119,7 +121,23 @@ export default function Login() {
                             setMensajeError("");
                             setMensajeExito("");
                         }}
-                        type="password"
+                        type={mostrarClave ? "text" : "password"}
+                        rightIconLabel={mostrarClave ? "Ocultar contraseña" : "Mostrar contraseña"}
+                        onRightIconClick={() => setMostrarClave(visible => !visible)}
+                        rightIcon={
+                            <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24"
+                                fill="none" stroke="currentColor" strokeWidth="1.8"
+                                strokeLinecap="round" strokeLinejoin="round">
+                                {mostrarClave ? (
+                                    <path d="M3 3l18 18M10 5.2A10 10 0 0 1 12 5c6.5 0 10 7 10 7a19 19 0 0 1-3 4M6 7a19 19 0 0 0-4 5s3.5 7 10 7a10 10 0 0 0 5-1.4M9.9 9.9a3 3 0 0 0 4.2 4.2" />
+                                ) : (
+                                    <>
+                                        <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
+                                        <circle cx="12" cy="12" r="3" />
+                                    </>
+                                )}
+                            </svg>
+                        }
                         autoComplete="current-password"
                         placeholder="Contraseña"
                         disabled={cargando}
